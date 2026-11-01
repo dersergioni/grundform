@@ -1,0 +1,44 @@
+# Builds the plugin for a pushed tag such as 0.1.0, which must equal the version in manifest.json, and makes a draft
+# release with the three files Obsidian installs.
+name: Release
+
+on:
+    push:
+        tags:
+            - "*"
+
+jobs:
+    release:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+            id-token: write
+            attestations: write
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: "24"
+
+            - name: Build
+              run: |
+                  npm ci
+                  npm run build
+
+            - name: Check the tag against the manifest
+              run: |
+                  version=$(node -p "require('./manifest.json').version")
+                  test "$GITHUB_REF_NAME" = "$version" || { echo "Tag $GITHUB_REF_NAME differs from manifest version $version"; exit 1; }
+
+            - uses: actions/attest-build-provenance@v2
+              with:
+                  subject-path: |
+                      dist/main.js
+                      manifest.json
+                      styles.css
+
+            - name: Create the draft release
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --draft dist/main.js manifest.json styles.css
