@@ -36,40 +36,20 @@ The cards are written by the model, which can get a sense, an equivalent or a fo
 You need:
 
 - Obsidian 1.7.2 or later;
-- Node.js 24 or later to build the plugin;
 - an API key of OpenAI, from [platform.openai.com/api-keys](https://platform.openai.com/api-keys), or of another OpenAI-compatible provider whose models answer with a strict JSON schema. With a provider that does not keep to the schema, lookups fail with "does not follow the schema". The provider bills each request: with the default model a card costs about $0.006; see [Requests and cost](#requests-and-cost). The OpenAI API is billed apart from a ChatGPT subscription and needs credit on the account; without it every lookup fails with HTTP 429.
 
-grundform is not in the community plugin catalog: you build it from source and copy it into the vault.
+grundform is not in the community plugin catalog yet. Install it in one of two ways:
 
-1. Clone the repository and install the dependencies:
+- **From the release:** download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/dersergioni/grundform/releases/latest) into the folder `.obsidian/plugins/grundform/` of your vault, which you create. Then open Settings → Community plugins in Obsidian, turn community plugins on if they are off, reload the list of installed plugins and enable grundform.
+- **With BRAT:** install the community plugin [BRAT](https://github.com/TfTHacker/obsidian42-brat) and run its command "Add a beta plugin for testing". Enter `dersergioni/grundform`, choose Latest version, leave "Enable after installing the plugin" checked and press Add plugin; without a version chosen the button does nothing. BRAT installs the latest release and, when Obsidian starts, updates the plugin to each new one.
 
-   ```bash
-   git clone https://github.com/dersergioni/grundform.git
-   cd grundform
-   npm install
-   ```
-
-2. Copy the environment template and set `OBSIDIAN_VAULT` in `.env` to the absolute path of your vault; a path that starts with `~` does not work:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   `.env` serves the install script and the [prototype](#prototype). The plugin does not read it; its key goes into the settings.
-
-3. Build the plugin and copy `main.js`, `manifest.json` and `styles.css` into `.obsidian/plugins/grundform/` of the vault:
-
-   ```bash
-   npm run install-plugin
-   ```
-
-4. In Obsidian, open Settings → Community plugins, turn community plugins on if they are off, reload the list of installed plugins and enable grundform.
+To build the plugin from source instead, see [Development](#development).
 
 To start, click the ribbon button "Look up a word in grundform" and type a word: the first lookup asks for your language, the languages you learn and the key. The card then offers to choose or create a dictionary note to save senses to, and the ribbon button "Study the grundform dictionary" opens the study tab.
 
 On a phone or tablet the plugin arrives with the vault when the vault syncs, for example through iCloud or Obsidian Sync. Enable it there under Settings → Community plugins as well. Obsidian Sync carries plugins only with Active community plugin list and Installed community plugin list turned on under Settings → Sync on each device; both are off by default. Whether it also carries the study files in the plugin folder has not been tried.
 
-Obsidian loads the code of a plugin when it starts or when the plugin is turned on. After an update, restart Obsidian or turn grundform off and on, on every device once the vault has synced.
+To update without BRAT, replace the three files with those of the new release. Obsidian loads the code of a plugin when it starts or when the plugin is turned on, so after an update restart Obsidian or turn grundform off and on, on every device once the vault has synced.
 
 Uninstalling grundform in Obsidian deletes its folder, `.obsidian/plugins/grundform/`, with the settings, the key and the answers of the study tab; copy the `study` folder first to keep the progress. The cache of cards and the example sentences stay in the storage of Obsidian on each device. Clear cache in the settings empties the cards, not the examples.
 
@@ -326,6 +306,32 @@ The plugin is in `src/`:
 - `settings.ts` holds the settings and their tab, and `ui.ts` small helpers for building the card, the study tab, the dialogs and the settings.
 
 Only `main.ts`, `dictionary-note.ts`, `settings.ts`, the dialogs, `study-log.ts` and `study-view.ts` use the Obsidian API. The other modules are plain TypeScript, so the prototype runs the same prompt, schema and request on Node.js. The design and the reasons behind it are in [docs/design.md](docs/design.md).
+
+To build the plugin from source you need Node.js 24 or later:
+
+1. Clone the repository and install the dependencies:
+
+   ```bash
+   git clone https://github.com/dersergioni/grundform.git
+   cd grundform
+   npm install
+   ```
+
+2. Copy the environment template and set `OBSIDIAN_VAULT` in `.env` to the absolute path of your vault; a path that starts with `~` does not work:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   `.env` serves the install script and the [prototype](#prototype). The plugin does not read it; its key goes into the settings.
+
+3. Build the plugin and copy `main.js`, `manifest.json` and `styles.css` into `.obsidian/plugins/grundform/` of the vault:
+
+   ```bash
+   npm run install-plugin
+   ```
+
+4. Enable grundform under Settings → Community plugins, as for an installed release.
 
 Check the types, build the plugin into `dist/`, or build and install it:
 
