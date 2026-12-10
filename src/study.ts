@@ -1,7 +1,8 @@
 // Learning the dictionary with spaced repetition. Each row gives two cards: the forward card shows the entry of the
 // front language and asks for the rest of the row, and the reverse card shows the entry of another language and
 // asks for the rest of the row, the front language included. The schedule of a card is FSRS, replayed from the
-// answers in time order, so the answers, together with the marks that Browse sets, are the only stored state.
+// answers in time order, so the answers, together with the marks that Browse sets and the flags, are the only stored
+// state.
 
 import {
     type AbstractScheduler,
@@ -46,15 +47,28 @@ export interface Mark {
     offset?: number;
 }
 
-// An answer or a mark: a line of the study log that counts for a row.
-export type StudyEntry = Answer | Mark;
+// A flag set on a row or taken off, for every language: a flagged row shows in Flagged. It leaves the cards alone.
+export interface Flag {
+    time: number;
+    row: number;
+    flag: boolean;
+    note: string;
+    offset?: number;
+}
+
+// An answer, a mark or a flag: a line of the study log that counts for a row.
+export type StudyEntry = Answer | Mark | Flag;
 
 export function isMark(entry: StudyEntry): entry is Mark {
     return "mark" in entry;
 }
 
-// A rename or move of the dictionary note in Obsidian, so that the answers and marks given under the old path count
-// for the new one.
+export function isFlag(entry: StudyEntry): entry is Flag {
+    return "flag" in entry;
+}
+
+// A rename or move of the dictionary note in Obsidian, so that the answers, marks and flags given under the old path
+// count for the new one.
 export interface NoteRename {
     time: number;
     // The old path.
@@ -63,9 +77,9 @@ export interface NoteRename {
     renamed: string;
 }
 
-// The answers and marks that count for a dictionary note: those given under its path, those given under an earlier
-// path of it, and those written before the note was recorded. An entry follows only the renames after it, since
-// another note may take the old path later, such as a new note with the default name.
+// The answers, marks and flags that count for a dictionary note: those given under its path, those given under an
+// earlier path of it, and those written before the note was recorded. An entry follows only the renames after it,
+// since another note may take the old path later, such as a new note with the default name.
 export function forNote(entries: readonly StudyEntry[], renames: readonly NoteRename[], path: string): StudyEntry[] {
     const sorted = [...renames].sort((a, b) => a.time - b.time);
     const pathNow = (entry: StudyEntry): string => {
@@ -105,7 +119,7 @@ export interface CardProgress {
     last: number;
     // The number of study days with an answer.
     days: number;
-    // Marked as known in Browse: out of study and counted as learned until an answer or a reset.
+    // Marked as known in Browse: out of study and counted as known until an answer or a reset.
     known?: boolean;
 }
 
@@ -115,7 +129,6 @@ export interface StudyCard {
     from: string;
     // The language whose entry the card shows.
     prompt: string;
-    isNew: boolean;
     // When the card was chosen, the time of its last answer or mark, to notice an answer given since on another device.
     last?: number;
 }
@@ -131,9 +144,11 @@ export interface StudyQueue {
 
 export interface StudyTotals {
     words: number;
-    // Rows whose two cards have left the learning steps or are marked as known.
-    learned: number;
-    // Rows answered at least once and not learned yet.
+    // Rows whose two cards have left the learning steps.
+    review: number;
+    // Rows marked as known.
+    known: number;
+    // The other rows answered at least once.
     learning: number;
 }
 
@@ -152,6 +167,8 @@ function zoneFreeSeed(this: AbstractScheduler): string {
 const kScheduler = fsrs({ enable_fuzz: true }).useStrategy(StrategyMode.SEED, zoneFreeSeed);
 
 const kDayMs = 24 * 3_600_000;
+// The stability that counts as 100% learned, in days.
+const kLearnedDays = 365;
 // A study day starts at 4:00 local time, so a session after midnight still belongs to the evening before.
 const kDayStartHour = 4;
 // When no other card is left, a card in its learning steps comes up to this much early.
@@ -297,7 +314,7 @@ export function studyCard(
     // Today does not count, so the language stays the same through the learning steps of a day.
     const days = progress ? progress.days - (progress.lastDay === studyDay(now) ? 1 : 0) : 0;
     const prompt = direction === "forward" ? from : prompts[(row.number + days) % prompts.length]!;
-    return { row, direction, from, prompt, isNew: !progress, ...(progress ? { last: progress.last } : {}) };
+    return { row, direction, from, prompt, ...(progress ? { last: progress.last } : {}) };
 }
 
 // The moment in scheduler time that a review of the card at a time counts at. Answers of devices in different time
@@ -308,13 +325,16 @@ function reviewTime(time: number, offset: number | undefined, progress: CardProg
     return previous && previous.getTime() > moved.getTime() ? previous : moved;
 }
 
-// The cards of all rows as the answers and marks so far leave them.
+// The cards of all rows as the answers and marks so far leave them, and the flagged rows.
 export class Progress {
     private readonly cards = new Map<string, CardProgress>();
+    // The flagged rows by number, with the time of the flag.
+    private readonly flaggedAt = new Map<number, number>();
     // In the order they were added: time order on a replay; an answer given in the tab comes after the answers read
     // before it.
     readonly answers: Answer[] = [];
     readonly marks: Mark[] = [];
+    readonly flags: Flag[] = [];
 
     constructor(entries: readonly StudyEntry[] = []) {
         for (const entry of [...entries].sort((a, b) => a.time - b.time)) {
@@ -327,6 +347,10 @@ export class Progress {
     }
 
     add(entry: StudyEntry): void {
+        if (isFlag(entry)) {
+            this.addFlag(entry);
+            return;
+        }
         if (isMark(entry)) {
             this.addMark(entry);
             return;
@@ -386,6 +410,24 @@ export class Progress {
             }
         }
         this.marks.push(mark);
+    }
+
+    private addFlag(flag: Flag): void {
+        if (flag.flag) {
+            this.flaggedAt.set(flag.row, flag.time);
+        } else {
+            this.flaggedAt.delete(flag.row);
+        }
+        this.flags.push(flag);
+    }
+
+    isFlagged(row: number): boolean {
+        return this.flaggedAt.has(row);
+    }
+
+    // The numbers of the flagged rows, the latest flagged first.
+    flagged(): number[] {
+        return [...this.flaggedAt].sort((a, b) => b[1] - a[1]).map(([row]) => row);
     }
 
     // The due time that each rating of the card would give at a moment, as add() would apply it.
@@ -506,12 +548,14 @@ export function studyQueue(
 }
 
 export function studyTotals(rows: readonly StudyRow[], progress: Progress, front: string): StudyTotals {
-    const totals: StudyTotals = { words: 0, learned: 0, learning: 0 };
+    const totals: StudyTotals = { words: 0, review: 0, known: 0, learning: 0 };
     for (const row of studiedRows(rows, front)) {
         totals.words++;
         const cards = [progress.get(row.number, "forward", front), progress.get(row.number, "reverse", front)];
-        if (cards.every((item) => item?.known || item?.card.state === State.Review)) {
-            totals.learned++;
+        if (cards.every((item) => item?.known)) {
+            totals.known++;
+        } else if (cards.every((item) => item?.card.state === State.Review)) {
+            totals.review++;
         } else if (cards.some((item) => item)) {
             totals.learning++;
         }
@@ -533,7 +577,15 @@ export function streak(progress: Progress, now: number): number {
     return count;
 }
 
-// "new", "known", or when the card is due: "learning, due now", "due in 3 days" and the like.
+// How well a card is learned, from 0 to 100: its stability, the time after which the chance to recall it falls to
+// 90%, on a scale where a year is 100% and each doubling of the time adds about as much, as the intervals of the
+// schedule grow by multiples. A week is 35%, a month 58%.
+export function learnedPercent(progress: CardProgress): number {
+    return Math.min(100, Math.round((100 * Math.log1p(progress.card.stability)) / Math.log1p(kLearnedDays)));
+}
+
+// "new", "known", or how well the card is learned and when it is due: "58%, holds 1 month, due in 3 days",
+// "3%, holds 5 hours, learning, due now" and the like.
 export function cardStatus(progress: CardProgress | undefined, now: number): string {
     if (!progress) {
         return "new";
@@ -546,7 +598,8 @@ export function cardStatus(progress: CardProgress | undefined, now: number): str
     // Learn takes a card out of its learning steps at any time of the study day it is due on.
     const due = dueAt <= now || (!learning && dueAt < dayEnd(now));
     const when = due ? "due now" : `due in ${formatInterval(dueAt - now, true)}`;
-    return learning ? `learning, ${when}` : when;
+    const learned = `${learnedPercent(progress)}%, holds ${formatInterval(progress.card.stability * kDayMs, true)}`;
+    return learning ? `${learned}, learning, ${when}` : `${learned}, ${when}`;
 }
 
 // An interval in the largest unit that fits: "10m", "3d", "1.5mo" or, spelled out, "10 minutes", "3 days".

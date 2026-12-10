@@ -26,9 +26,11 @@ import { serialize } from "./study-log.ts";
 import {
     type Answer,
     cardStatus,
+    type Flag,
     formatInterval,
     forNote,
     isStudied,
+    learnedPercent,
     lookupQuery,
     type Mark,
     Progress,
@@ -68,7 +70,13 @@ const kExampleIcon: Shape[] = [
     ["path", { d: "M3 12v6" }],
 ];
 
-type Mode = "learn" | "browse";
+// The icon of the button that flags a row: a flag on its pole.
+const kFlagIcon: Shape[] = [
+    ["path", { d: "M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" }],
+    ["path", { d: "M4 22v-7" }],
+];
+
+type Mode = "learn" | "browse" | "flagged";
 
 // The example sentences of the row on screen. The languages whose example is open stay open while the row stays,
 // also when Learn shows the answer.
@@ -94,9 +102,10 @@ interface StudyData {
 }
 
 function totalsText(data: StudyData): string {
-    const totals = studyTotals(data.rows, data.progress, data.front);
-    const fresh = totals.words - totals.learned - totals.learning;
-    return `${totals.words} words: ${totals.learned} learned, ${totals.learning} learning, ${fresh} not started`;
+    const { words, review, known, learning } = studyTotals(data.rows, data.progress, data.front);
+    const fresh = words - review - known - learning;
+    const counts = `${words} words: ${review} in review, ${learning} learning, ${fresh} not started`;
+    return known > 0 ? `${counts}, ${known} known` : counts;
 }
 
 function addButton(parent: HTMLElement, cls: string, text: string, onClick: () => void): HTMLButtonElement {
@@ -402,6 +411,7 @@ export class StudyView extends ItemView {
         for (const [mode, label] of [
             ["learn", "Learn"],
             ["browse", "Browse"],
+            ["flagged", "Flagged"],
         ] as const) {
             addButton(modes, mode === this.mode ? "is-active" : "", label, () => {
                 this.mode = mode;
@@ -429,8 +439,10 @@ export class StudyView extends ItemView {
         }
         if (this.mode === "learn") {
             this.renderLearn(body, stats, this.data);
-        } else {
+        } else if (this.mode === "browse") {
             this.renderBrowse(body, stats, this.data);
+        } else {
+            this.renderFlagged(body, stats, this.data);
         }
     }
 
@@ -460,12 +472,16 @@ export class StudyView extends ItemView {
         add(meta, "span", "", `No. ${card.row.number}`);
         const frontName = languageName(card.from);
         add(meta, "span", "", card.direction === "forward" ? `From ${frontName}` : `To ${frontName}`);
-        if (card.isNew) {
+        const progress = data.progress.get(card.row.number, card.direction, card.from);
+        if (progress) {
+            add(meta, "span", "", `${learnedPercent(progress)}%`);
+        } else {
             add(meta, "span", "gf-study-new", "new");
         }
+        this.addFlag(meta, data, card.row.number);
         // The word the card shows stands in its line of the row. Until the answer is shown, the other words keep their
         // places unseen, so that showing them moves nothing.
-        this.addWords(view, card.row, card.from, card.prompt, !this.revealed);
+        this.addWords(view, card.row, card.from, { shown: card.prompt, hidden: !this.revealed });
         const dock = add(body, "div", "gf-study-dock");
         if (!this.revealed) {
             addButton(dock, "mod-cta gf-study-show", "Show answer", () => this.reveal());
@@ -494,18 +510,10 @@ export class StudyView extends ItemView {
         }
         const index = this.browseIndex(rows);
         const row = rows[index]!;
-        const view = add(body, "div", "gf-study-card");
-        this.addWords(view, row, data.front);
+        this.addRow(body, data, row);
         const studied = isStudied(row, data.front);
         const forward = data.progress.get(row.number, "forward", data.front);
         const reverse = data.progress.get(row.number, "reverse", data.front);
-        if (studied) {
-            const now = Date.now();
-            const frontName = languageName(data.front);
-            const status = add(view, "div", "gf-muted gf-study-status");
-            add(status, "div", "", `From ${frontName}: ${cardStatus(forward, now)}`);
-            add(status, "div", "", `To ${frontName}: ${cardStatus(reverse, now)}`);
-        }
 
         // The pad: the marks of the row over the arrows and the row number.
         const dock = add(body, "div", "gf-study-dock");
@@ -548,13 +556,81 @@ export class StudyView extends ItemView {
         this.addFooter(dock, data, row);
     }
 
+    // The flagged rows as Browse shows them, the latest flagged first; the number of a row shows it in Browse.
+    private renderFlagged(body: HTMLElement, stats: HTMLElement, data: StudyData): void {
+        // Of rows with the same number, the one that gives cards stands for the number, as in Learn.
+        const rowOf = (number: number): StudyRow | undefined =>
+            studiedRow(data.rows, number, data.front) ?? data.rows.find((row) => row.number === number);
+        const rows = data.progress.flagged().flatMap((number) => rowOf(number) ?? []);
+        stats.textContent = `${rows.length} flagged ${rows.length === 1 ? "row" : "rows"}`;
+        if (rows.length === 0) {
+            add(
+                body,
+                "p",
+                "gf-study-message",
+                "No flagged rows. The flag over a card in Learn or Browse flags its row.",
+            );
+            return;
+        }
+        for (const row of rows) {
+            this.addRow(body, data, row, true);
+        }
+    }
+
+    // A row as Browse shows it: its number and flag, its words and, for a row that gives cards, the state of its two
+    // cards. In the list of Flagged the number shows the row in Browse, and the words have no example buttons, as the
+    // tab keeps the examples of one row.
+    private addRow(parent: HTMLElement, data: StudyData, row: StudyRow, inList = false): void {
+        const view = add(parent, "div", inList ? "gf-study-card gf-study-flagged" : "gf-study-card");
+        const meta = add(view, "div", "gf-muted gf-study-meta");
+        if (inList) {
+            const number = addButton(meta, "gf-study-link", `No. ${row.number}`, () => {
+                this.mode = "browse";
+                this.showRow(row.number, data.rows.indexOf(row));
+            });
+            number.title = "Show the row in Browse";
+        } else {
+            add(meta, "span", "", `No. ${row.number}`);
+        }
+        this.addFlag(meta, data, row.number);
+        this.addWords(view, row, data.front, { examples: !inList });
+        if (isStudied(row, data.front)) {
+            const now = Date.now();
+            const frontName = languageName(data.front);
+            const forward = data.progress.get(row.number, "forward", data.front);
+            const reverse = data.progress.get(row.number, "reverse", data.front);
+            const status = add(view, "div", "gf-muted gf-study-status");
+            add(status, "div", "", `From ${frontName}: ${cardStatus(forward, now)}`);
+            add(status, "div", "", `To ${frontName}: ${cardStatus(reverse, now)}`);
+        }
+    }
+
+    // The button that flags the row, or takes its flag off.
+    private addFlag(parent: HTMLElement, data: StudyData, row: number): void {
+        const flagged = data.progress.isFlagged(row);
+        const button = addIconButton(
+            parent,
+            flagged ? "gf-study-flag is-active" : "gf-study-flag",
+            flagged ? "Unflag the row" : "Flag the row",
+            kFlagIcon,
+            () => this.flagRow(row, !flagged),
+        );
+        button.setAttribute("aria-pressed", String(flagged));
+    }
+
     // The words of a row in the order of the columns, each a link to its full card; the word the card shows is in bold.
     // A word in another language than the one studied from gets a button that speaks it, and every word a button that
-    // shows an example. With hidden set, the other lines stand empty, as high as a word of one line, so that only a
-    // word of several lines moves the lines below, and the shown word is no link, as its card would give the answer
-    // away.
-    private addWords(parent: HTMLElement, row: StudyRow, front: string, shown?: string, hidden = false): void {
-        const examples = this.examplesOf(row);
+    // shows an example, unless examples is false. With hidden set, the other lines stand empty, as high as a word of
+    // one line, so that only a word of several lines moves the lines below, and the shown word is no link, as its card
+    // would give the answer away.
+    private addWords(
+        parent: HTMLElement,
+        row: StudyRow,
+        front: string,
+        options: { shown?: string; hidden?: boolean; examples?: boolean } = {},
+    ): void {
+        const { shown, hidden = false } = options;
+        const examples = options.examples === false ? undefined : this.examplesOf(row);
         const list = add(parent, "div", hidden ? "gf-study-words is-hidden" : "gf-study-words");
         for (const [language, word] of row.words) {
             const line = add(list, "div", language === shown ? "gf-study-line gf-study-shown" : "gf-study-line");
@@ -583,7 +659,9 @@ export class StudyView extends ItemView {
             if (language !== front) {
                 addSpeaker(text, word.entry, language, word.transcription);
             }
-            this.addExample(text, examples, language, front);
+            if (examples) {
+                this.addExample(text, examples, language, front);
+            }
         }
     }
 
@@ -760,6 +838,7 @@ export class StudyView extends ItemView {
             data.progress = new Progress([
                 ...data.progress.answers.filter((item) => serialize(item) !== line),
                 ...data.progress.marks,
+                ...data.progress.flags,
             ]);
             try {
                 ({ progress: data.progress, unread: data.unread } = await this.loadProgress(data.path));
@@ -803,6 +882,25 @@ export class StudyView extends ItemView {
                 }
             } catch (error) {
                 new Notice(`grundform: the mark was not saved: ${errorText(error)}`);
+            }
+            this.render();
+        });
+    }
+
+    // Flags the row for Flagged, or takes its flag off.
+    private flagRow(row: number, flag: boolean): void {
+        this.serial(async () => {
+            const data = this.data;
+            if (!data || data.progress.isFlagged(row) === flag) {
+                return;
+            }
+            const time = Date.now();
+            const entry: Flag = { time, offset: zoneOffset(time), row, flag, note: data.path };
+            try {
+                await this.plugin.studyLog.append(entry);
+                data.progress.add(entry);
+            } catch (error) {
+                new Notice(`grundform: the flag was not saved: ${errorText(error)}`);
             }
             this.render();
         });

@@ -27,7 +27,7 @@ The cards are written by the model, which can get a sense, an equivalent or a fo
 - Lookup from an input field, from the selection in a note, from the editor context menu and from an `obsidian://` link; with a shortcut, from any app on the iPhone and on the Mac.
 - German and French transcriptions, noun genders and German plurals checked against Wiktionary.
 - Saving a sense as a row of a dictionary note, and marks for the words and senses the note already holds.
-- A study tab: each row of the dictionary note as two cards, one in each direction, with spaced repetition, and the rows to browse one by one.
+- A study tab: each row of the dictionary note as two cards, one in each direction, with spaced repetition and how well each card is learned, the rows to browse one by one, and flags for the rows to look at again.
 - A cache of earlier cards on each device.
 - Any OpenAI-compatible provider and model with structured outputs, that is, a strict JSON schema for the answer.
 
@@ -229,6 +229,8 @@ A row gives cards when it has a number, a word in your language and a word in at
 
 On a phone, Show answer and the rating buttons stay at the bottom edge of the tab, under the thumb; with the phone turned sideways they stand to the right of the card, and so does the pad of Browse.
 
+The line over the card shows the row number, the direction, and new for a card not answered yet or how well the card is learned, as a percent. The percent follows how long the word holds in memory, that is, the time after which you recall it with a chance of 90%, on a scale where a year is 100% and each doubling of the time adds about as much: a day is 12%, a week 35%, a month 58%, three months 76%. A first answer gives 3% to 38%, and Again lowers the percent. At 100% the card still comes back, about once a year or later; only Known takes a row out of study. The flag at the end of the line flags the row, as [Flagged](#flagged) describes.
+
 The card lists the languages of the row one under another, in the order of the columns. The word it asks about stands in bold in its own line, with its transcription; the other lines are empty and one line high. Showing the answer fills them in and sets the word asked about a little lighter; only a word of several lines, such as French _mon, ma, mes_, makes its line taller.
 
 A speaker button after a word reads it aloud, as on the card. The button with lines after a word shows an example under it: a short everyday sentence with the word in this sense, the same sentence in every language of the row, so each line shows its own translation; the button hides it again. The first example of a row asks the model for the sentences of all its languages, one request of a few seconds, and the device keeps them, so the other lines and later visits show them at once. Before the answer is shown, only the word asked about has the buttons.
@@ -244,7 +246,7 @@ The line at the top shows the cards to repeat, which are the cards seen before t
 
 ### Browse
 
-Browse shows one row at a time in the order of the table, with all its words and transcriptions, each a link to its card, and the speaker and example buttons. Under a row that gives cards, the state of its two cards: new, known, learning or due, with the time until the card comes back. Open the row in the note works as in Learn. The line at the top counts the rows that give cards as words: learned, with both cards answered and out of their learning steps or marked as known, learning, and not started; a forgotten card takes its word back to learning. Browse opens at the row shown last on any device, as [Progress](#progress) describes.
+Browse shows one row at a time in the order of the table, with all its words and transcriptions, each a link to its card, and the speaker and example buttons. Under a row that gives cards, the state of its two cards: new, known, or how well the card is learned, as in Learn, how long it holds in memory and when it comes back, such as "58%, holds 1 month, due in 3 days", with "learning" for a card in its learning steps. The flag over the row and Open the row in the note work as in Learn. The line at the top counts the rows that give cards as words: in review, with both cards answered and out of their learning steps, learning, not started, and known; a forgotten card takes its word back to learning. Browse opens at the row shown last on any device, as [Progress](#progress) describes.
 
 The pad under the row holds the controls:
 
@@ -254,13 +256,19 @@ The pad under the row holds the controls:
 
 Both marks apply to your current language, like the rest of the progress.
 
+### Flagged
+
+A flag is for a word you want to look at again, such as a hard or an interesting one. The flag over a card in Learn, over a row in Browse and over a row in Flagged flags the row or takes its flag off, for every language set as yours. It leaves the schedule alone: the row comes to Learn when its cards are due, as before.
+
+Flagged lists the flagged rows, the latest flagged first, each as Browse shows it, without the example buttons. The row number shows the row in Browse, with its examples and the marks Known and Reset.
+
 ### Progress
 
-- Each answer, and each Known and Reset of Browse, is a line in a file in `.obsidian/plugins/grundform/study/`, one file per device and month, such as `desktop-k3j9x2-2026-11.jsonl`; [docs/design.md](docs/design.md#study) describes the lines. An answer keeps the time zone of the device, so the schedule stays the same when you travel to another time zone.
+- Each answer, each Known and Reset of Browse and each flag set or taken off is a line in a file in `.obsidian/plugins/grundform/study/`, one file per device and month, such as `desktop-k3j9x2-2026-11.jsonl`; [docs/design.md](docs/design.md#study) describes the lines. An answer keeps the time zone of the device, so the schedule stays the same when you travel to another time zone.
 - The row that Browse shows goes into a file of the device in the same folder a second after the last move, such as `desktop-k3j9x2-browse.json`. When the study tab reads the answers, Browse moves to the row chosen latest on any device.
 - Each device writes only its own files, so two devices never change the same file. The sync of the vault, such as iCloud Drive, copies the folder to the other devices; with a sync that leaves out `.obsidian`, each device keeps its own progress.
-- The study tab reads the files of all devices when it opens, when it comes to the front, when Obsidian comes back to the foreground, when you open it again with the ribbon button or the command and when you press Learn or Browse. A line under the bar counts the files of other devices that iCloud has not downloaded yet; their answers count once they arrive. On the iPhone, while iCloud keeps only a placeholder of this device's file of the month, an answer is not saved and a notice says so.
-- The progress belongs to the dictionary note, the row number and your language. Another dictionary note chosen in the settings starts with its own progress. A note renamed or moved in Obsidian, or in a folder renamed or moved there, keeps its progress: the rename becomes a line of its own in the study folder, and the answers given under the old path count for the new one. A note renamed outside Obsidian, or while grundform is turned off, starts anew, and renaming it back brings the progress back. Corrections of a row keep its progress. Another language set as yours has progress of its own, and switching back brings back the old one. A row that gets another number starts anew, and a new row that takes the number of a deleted one, as the next saved row does after the last row is deleted, takes over its progress.
+- The study tab reads the files of all devices when it opens, when it comes to the front, when Obsidian comes back to the foreground, when you open it again with the ribbon button or the command and when you press Learn, Browse or Flagged. A line under the bar counts the files of other devices that iCloud has not downloaded yet; their answers count once they arrive. On the iPhone, while iCloud keeps only a placeholder of this device's file of the month, an answer is not saved and a notice says so.
+- The progress belongs to the dictionary note, the row number and your language. Another dictionary note chosen in the settings starts with its own progress. A note renamed or moved in Obsidian, or in a folder renamed or moved there, keeps its progress: the rename becomes a line of its own in the study folder, and the answers given under the old path count for the new one. A note renamed outside Obsidian, or while grundform is turned off, starts anew, and renaming it back brings the progress back. Corrections of a row keep its progress. Another language set as yours has progress of its own, and switching back brings back the old one; the flags stay, as they belong to the note and the row number alone. A row that gets another number starts anew, and a new row that takes the number of a deleted one, as the next saved row does after the last row is deleted, takes over its progress.
 - To start over on every device, delete `.obsidian/plugins/grundform/study`, which also takes Browse back to the first row, for example in the Finder, where Cmd+Shift+. shows hidden folders. The sync removes it on the other devices.
 - In a vault kept in git, the folder is ignored together with `.obsidian/plugins/grundform/`, as [Settings](#settings) suggests, so git neither keeps nor carries the progress.
 

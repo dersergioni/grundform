@@ -2,15 +2,17 @@
 // "desktop-k3j9x2-2026-11.jsonl", with one JSON line per answer, such as
 // {"time":1762164900000,"offset":60,"row":12,"from":"ru","direction":"forward","rating":3,"note":"Dictionary.md"},
 // or per mark set in Browse, such as
-// {"time":1762164900000,"offset":60,"row":12,"from":"ru","mark":"known","note":"Dictionary.md"}, or per rename of
-// the dictionary note in Obsidian, such as {"time":1762164900000,"note":"Dictionary.md","renamed":"German.md"}. Each
-// device writes only its own files, so a sync of the vault never has to merge two versions of a file; the study tab
-// reads the files of all devices. A new file each month keeps the files small and the file being written recent.
-// The same folder keeps the row that Browse showed last, in a file per device such as "desktop-k3j9x2-browse.json"
-// with {"time":1762164900000,"row":52}; Browse opens at the latest of them.
+// {"time":1762164900000,"offset":60,"row":12,"from":"ru","mark":"known","note":"Dictionary.md"}, or per flag set on
+// a row or taken off, such as {"time":1762164900000,"offset":60,"row":12,"flag":true,"note":"Dictionary.md"}, or per
+// rename of the dictionary note in Obsidian, such as
+// {"time":1762164900000,"note":"Dictionary.md","renamed":"German.md"}. Each device writes only its own files, so a
+// sync of the vault never has to merge two versions of a file; the study tab reads the files of all devices. A new
+// file each month keeps the files small and the file being written recent. The same folder keeps the row that Browse
+// showed last, in a file per device such as "desktop-k3j9x2-browse.json" with {"time":1762164900000,"row":52};
+// Browse opens at the latest of them.
 
 import { type DataAdapter, Platform } from "obsidian";
-import { isMark, type NoteRename, type StudyEntry } from "./study.ts";
+import { isFlag, isMark, type NoteRename, type StudyEntry } from "./study.ts";
 
 const kDeviceKey = "grundform-device";
 const kDayMs = 24 * 3_600_000;
@@ -47,23 +49,23 @@ function parseLine(line: string): StudyLine | undefined {
         return undefined;
     }
     const fields = (value ?? {}) as Record<string, unknown>;
-    const { time, offset, row, from, direction, rating, mark, note, renamed } = fields;
+    const { time, offset, row, from, direction, rating, mark, flag, note, renamed } = fields;
     if (typeof renamed === "string") {
         const rename = typeof time === "number" && typeof note === "string" && note !== "" && renamed !== "";
         return rename ? { time, note, renamed } : undefined;
     }
-    const common =
-        typeof time === "number" &&
-        (note === undefined || typeof note === "string") &&
-        Number.isInteger(row) &&
-        typeof from === "string" &&
-        from !== "";
-    if (!common) {
+    if (typeof time !== "number" || !(note === undefined || typeof note === "string") || !Number.isInteger(row)) {
         return undefined;
     }
     // The time zones lie within 14 hours of UTC; a line with another offset reads as one without.
     const zone =
         Number.isInteger(offset) && Math.abs(offset as number) <= kMaxOffset ? { offset: offset as number } : {};
+    if (typeof flag === "boolean") {
+        return { time, ...zone, row: row as number, flag, note: note ?? "" };
+    }
+    if (typeof from !== "string" || from === "") {
+        return undefined;
+    }
     if (mark === "known" || mark === "reset") {
         return { time, ...zone, row: row as number, from, mark, note: note ?? "" };
     }
@@ -79,13 +81,16 @@ export function serialize(entry: StudyLine): string {
         const { time, note, renamed } = entry;
         return JSON.stringify({ time, note, renamed });
     }
-    const { time, offset, row, from, note } = entry;
-    const rest = isMark(entry) ? { mark: entry.mark } : { direction: entry.direction, rating: entry.rating };
+    const { time, offset, row, note } = entry;
+    const rest = isFlag(entry)
+        ? { flag: entry.flag }
+        : isMark(entry)
+          ? { from: entry.from, mark: entry.mark }
+          : { from: entry.from, direction: entry.direction, rating: entry.rating };
     return JSON.stringify({
         time,
         ...(offset === undefined ? {} : { offset }),
         row,
-        from,
         ...rest,
         ...(note ? { note } : {}),
     });
@@ -131,7 +136,7 @@ export class StudyLog {
         return `${this.folder}/${this.deviceId()}-${month}.jsonl`;
     }
 
-    // The answers, marks and renames of all devices. Other lines, lines dated more than a day ahead and repeated
+    // The answers, marks, flags and renames of all devices. Other lines, lines dated more than a day ahead and repeated
     // lines, such as those of a copy that a sync made of a file, are skipped.
     async read(): Promise<StudyEntries> {
         const result: StudyEntries = { entries: [], renames: [], unread: 0 };
@@ -156,8 +161,11 @@ export class StudyLog {
                 result.unread++;
                 continue;
             }
-            // A device clock set back must not reorder the entries of its file.
+            // A device clock set back must not reorder the entries of its file. A flag leaves the cards alone, so flags
+            // keep their order only among themselves, and an answer shown before a flag and given after it keeps its
+            // time.
             let previous = 0;
+            let previousFlag = 0;
             for (const line of text.split("\n")) {
                 const entry = line.trim() ? parseLine(line) : undefined;
                 if (!entry || entry.time > latest) {
@@ -165,8 +173,13 @@ export class StudyLog {
                 }
                 // The key is the line as written, so that two entries clamped to one time still both count.
                 const key = serialize(entry);
-                entry.time = Math.max(entry.time, previous);
-                previous = entry.time;
+                if (!isRename(entry) && isFlag(entry)) {
+                    entry.time = Math.max(entry.time, previousFlag);
+                    previousFlag = entry.time;
+                } else {
+                    entry.time = Math.max(entry.time, previous);
+                    previous = entry.time;
+                }
                 if (!seen.has(key)) {
                     seen.add(key);
                     if (isRename(entry)) {

@@ -1,7 +1,7 @@
 {
     "id": "grundform",
     "name": "grundform",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "minAppVersion": "1.7.2",
     "description": "Look up a word, see its senses side by side in your language and the languages you learn, save them to a dictionary note and study them.",
     "author": "dersergioni",

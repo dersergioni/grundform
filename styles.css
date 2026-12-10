@@ -422,8 +422,27 @@
 
 .gf-study-meta {
     display: flex;
-    gap: 0.75em;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25em 0.75em;
     margin-bottom: 1em;
+}
+
+/* The flag of the row at the right end of the line over the card, filled while the row is flagged. */
+.gf-study .gf-icon-button.gf-study-flag {
+    margin: -0.4em -0.4em -0.4em auto;
+}
+
+.is-mobile .gf-study .gf-icon-button.gf-study-flag {
+    margin: -0.6em -0.6em -0.6em auto;
+}
+
+.gf-study-flag.is-active .gf-icon path {
+    fill: currentColor;
+}
+
+.gf-study-flagged + .gf-study-flagged {
+    margin-top: 2em;
 }
 
 .gf-study-new {
@@ -519,10 +538,16 @@
     font-size: var(--font-ui-small);
 }
 
-/* Obsidian marks phones and tablets with is-mobile: links and arrows get the size of a touch target there. */
+/* Obsidian marks phones and tablets with is-mobile: links and arrows get the size of a touch target there. The row
+   number in Flagged keeps its place at the start of its line. */
 .is-mobile .gf-study .gf-study-link {
     min-height: var(--touch-size-m);
     padding: 0 var(--size-4-2);
+}
+
+.is-mobile .gf-study .gf-study-meta .gf-study-link {
+    margin: calc(var(--touch-size-m) / -4) 0;
+    padding: 0;
 }
 
 .is-mobile .gf-study-nav button {
@@ -642,6 +667,10 @@
     flex-direction: column;
 }
 
+.is-mobile .gf-study-bar {
+    width: 100%;
+}
+
 .is-mobile .gf-study-body {
     display: flex;
     flex: 1 0 auto;
@@ -663,6 +692,11 @@
 
 .is-mobile .gf-study-dock .gf-study-footer {
     margin: 0 0 0.5em;
+}
+
+/* The end of the list of Flagged scrolls clear of the bar of tabs and search, as the dock does. */
+.is-mobile .gf-study-flagged:last-child {
+    padding-bottom: calc(var(--view-bottom-spacing, 0px) + var(--size-4-6));
 }
 
 .is-mobile .gf-study-dock .gf-study-grades,
@@ -714,11 +748,12 @@
         padding-bottom: calc(var(--view-bottom-spacing, 0px) + var(--size-4-4));
     }
 
-    /* The notice about files not downloaded yet, the message of a day without cards and a footer outside the dock
-       span both columns. */
+    /* The notice about files not downloaded yet, the message of a day without cards, a footer outside the dock and
+       the rows of Flagged span both columns. */
     .is-mobile .gf-study-body > p,
     .is-mobile .gf-study-body > .gf-study-message,
-    .is-mobile .gf-study-body > .gf-study-footer {
+    .is-mobile .gf-study-body > .gf-study-footer,
+    .is-mobile .gf-study-body > .gf-study-flagged {
         grid-column: 1 / -1;
     }
 
