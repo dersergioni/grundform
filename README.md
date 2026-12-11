@@ -1,4 +1,4 @@
-# grundform
+# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg"><img src="docs/images/logo.svg" width="40" height="40" alt="" align="top"></picture> grundform
 
 grundform is an Obsidian plugin for learning languages, one or several at a time. You look up a word in your language or in a language you learn, and the card shows each of its senses side by side in all of them: the dictionary entry, the transcription, the key forms, a short definition and an example. A sense can be saved as a row of your dictionary note, and the study tab goes through the rows of the note with spaced repetition.
 
