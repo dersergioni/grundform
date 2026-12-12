@@ -6,7 +6,7 @@ grundform is an Obsidian plugin for learning languages, one or several at a time
 
 The plugin is made and used in Obsidian on macOS and iOS. It uses only what Obsidian offers on every platform, so it should run on Windows, Linux and Android as well, but it has not been tried there. On Android the card has no speaker buttons: Obsidian there has no speech synthesis. The plugin asks an AI model through an OpenAI-compatible API with your own key and checks German and French words against Wiktionary.
 
-The cards are written by the model, which can get a sense, an equivalent or a form wrong, so look a card over before you save it; Wiktionary confirms only the transcriptions, genders and plurals of German and French words. A new card takes about 17 seconds and costs about $0.006 with the default model; a card looked up before opens at once from the cache and costs nothing.
+The cards are written by the model, which can get a sense, an equivalent or a form wrong, so look a card over before you save it; Wiktionary confirms only the transcriptions and noun genders of German and French words and the plurals of German nouns. A new card takes about 17 seconds and costs about $0.006 with the default model; a card looked up before opens at once from the cache and costs nothing.
 
 ## Contents
 
@@ -162,10 +162,9 @@ A question mark after a transcription means that Wiktionary did not confirm it, 
 
 - Wiktionary has no entry for the word, as for most phrases;
 - Wiktionary pronounces homographs differently, such as French _chat_, [ʃa] for a cat and [tʃat] for an online chat;
-- a French adjective comes with its feminine form, such as [pəti/pətit], since Wiktionary gives the masculine form;
 - the check failed.
 
-Words of the other languages are not checked and have no question mark. German and French cells with several forms, such as _mon_, _ma_, _mes_, are not checked either and keep the question mark.
+Words of the other languages are not checked and have no question mark. German and French cells with several forms, such as _mon_, _ma_, _mes_, are not checked either and keep the question mark. A French adjective with its feminine form, such as [pəti/pətit], keeps it too, since Wiktionary gives only the masculine form: the masculine part is checked like any transcription, and the feminine part stays as the model gave it.
 
 The footer says "checked against Wiktionary", or "Wiktionary unavailable" when the check failed, for example without a network connection or after too many lookups in a short time. A card without German or French words shows neither.
 
@@ -242,7 +241,7 @@ Recall the answer, press Show answer or Space, and rate how well you remembered 
 - **One card of a row a day:** the second card of a row waits for the next day, so one card does not give away the answer of the other. While one card of a row is in its learning steps, the other waits as well.
 - **Day:** a study day starts at 4:00, so a session after midnight counts for the evening before.
 
-The line at the top shows the cards to repeat, which are the cards seen before that are due today, the new cards still to come today, up to New cards a day for both directions together, the answers of the day and the days in a row with answers; the last two count the answers from every language set as yours. Undo, or Cmd+Z (Ctrl+Z on Windows and Linux), takes back the answers given in the tab since it opened for the current dictionary note and your language, latest first, and shows the card again. Under a shown answer, Open the row in the note opens the dictionary note at the row in editing mode, for example to correct a word; on a computer the cursor goes into its first cell.
+The line at the top shows the cards to repeat, which are the cards seen before that are due today, the new cards still to come today, up to New cards a day for both directions together, the answers of the day and the days in a row with answers; the last two count the answers from every language set as yours. Undo, or Cmd+Z (Ctrl+Z on Windows and Linux), takes back the answers given in the tab since it opened for the current dictionary note and your language, latest first, and shows the card again. Under a shown answer, Open the row in the note opens the dictionary note at the row, for example to correct a word; in editing mode on a computer the cursor goes into its first cell.
 
 ### Browse
 
