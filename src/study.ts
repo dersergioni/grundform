@@ -452,7 +452,9 @@ export class Progress {
 }
 
 // The cards for now, in this order: cards in their learning steps that are due, cards due today, new reverse
-// cards, new forward cards, and then cards in their learning steps due within the next 20 minutes.
+// cards, new forward cards, and then cards in their learning steps due within the next 20 minutes. Once a new card
+// of the day has been answered, the new cards left come before the learning steps, so that the new words of a day
+// follow one another, also after a break.
 // A row shows at most one of its cards a day apart from learning steps, so a forward card does not give away the
 // answer of its reverse card, and while one card of a row is in its learning steps the other waits, also when the
 // steps began on an earlier day. A new reverse card comes no earlier than the day after its forward card.
@@ -471,7 +473,7 @@ export function studyQueue(
     const learningSoon: [number, StudyCard][] = [];
     // Cards in their learning steps due later today, which the count of the day includes.
     let learningLater = 0;
-    const due: [number, StudyCard][] = [];
+    const reviews: [number, StudyCard][] = [];
     const newForward: StudyCard[] = [];
     const newReverse: StudyCard[] = [];
 
@@ -507,7 +509,7 @@ export function studyQueue(
             }
         }
         if (review) {
-            due.push(review);
+            reviews.push(review);
         } else if (!answered && !forward) {
             newForward.push(studyCard(row, "forward", front, undefined, now));
         } else if (!answered && forward && !reverse && forward.firstDay < today) {
@@ -521,6 +523,7 @@ export function studyQueue(
     // today, so that a day brings new words as well as the first reverse cards of words started before.
     let forwardCount = progress.startedOn(now, "forward", front);
     let reverseCount = progress.startedOn(now, "reverse", front);
+    const newStarted = forwardCount + reverseCount > 0;
     let forwardTaken = 0;
     let reverseTaken = 0;
     while (forwardCount + reverseCount < newPerDay) {
@@ -536,13 +539,14 @@ export function studyQueue(
             break;
         }
     }
-    const freshReverse = newReverse.slice(0, reverseTaken);
-    const freshForward = newForward.slice(0, forwardTaken);
-    const queue = [...byTime(learningNow), ...byTime(due), ...freshReverse, ...freshForward, ...byTime(learningSoon)];
+    const fresh = [...newReverse.slice(0, reverseTaken), ...newForward.slice(0, forwardTaken)];
+    const queue = newStarted
+        ? [...byTime(reviews), ...fresh, ...byTime(learningNow), ...byTime(learningSoon)]
+        : [...byTime(learningNow), ...byTime(reviews), ...fresh, ...byTime(learningSoon)];
     return {
         ...(queue[0] ? { next: queue[0] } : {}),
-        due: learningNow.length + learningSoon.length + learningLater + due.length,
-        fresh: freshReverse.length + freshForward.length,
+        due: learningNow.length + learningSoon.length + learningLater + reviews.length,
+        fresh: fresh.length,
         answeredToday,
     };
 }
