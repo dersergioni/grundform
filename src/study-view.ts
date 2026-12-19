@@ -1,5 +1,5 @@
 // The study tab: the rows of the dictionary note as cards with spaced repetition, and the same rows to browse one
-// by one.
+// by one or as a list.
 
 import {
     debounce,
@@ -26,6 +26,7 @@ import { serialize } from "./study-log.ts";
 import {
     type Answer,
     cardStatus,
+    type Direction,
     type Flag,
     formatInterval,
     forNote,
@@ -44,7 +45,7 @@ import {
     studyTotals,
     zoneOffset,
 } from "./study.ts";
-import { add, addIconButton, addLanguageLabel, addLines, errorText } from "./ui.ts";
+import { add, addIconButton, addLanguageLabel, addLines, addSvg, errorText } from "./ui.ts";
 
 export const kStudyViewType = "grundform-study";
 
@@ -76,6 +77,13 @@ const kFlagIcon: Shape[] = [
     ["path", { d: "M4 22v-7" }],
 ];
 
+// The icon of the button that shows Browse as a list: a box of three rows.
+const kListIcon: Shape[] = [
+    ["rect", { x: "3", y: "3", width: "18", height: "18", rx: "2" }],
+    ["path", { d: "M3 9h18" }],
+    ["path", { d: "M3 15h18" }],
+];
+
 type Mode = "learn" | "browse" | "flagged";
 
 // The example sentences of the row on screen. The languages whose example is open stay open while the row stays,
@@ -95,10 +103,27 @@ interface StudyData {
     // The line of the table header in the note: row i of the table is on line start + 2 + i.
     start: number;
     rows: StudyRow[];
+    // The languages of the entry columns of the note, in their order.
+    languages: string[];
     front: string;
     progress: Progress;
     // Study files that could not be read.
     unread: number;
+}
+
+// The learned percents of the two cards of a row, from the learner's own language and to it, such as "58 / 12", or
+// "new" or "known" for both; nothing for a row that gives no cards.
+function learnedText(data: StudyData, row: StudyRow): string {
+    if (!isStudied(row, data.front)) {
+        return "";
+    }
+    const learned = (direction: Direction): string => {
+        const card = data.progress.get(row.number, direction, data.front);
+        return !card ? "new" : card.known ? "known" : String(learnedPercent(card));
+    };
+    const forward = learned("forward");
+    const reverse = learned("reverse");
+    return forward === reverse && (forward === "new" || forward === "known") ? forward : `${forward} / ${reverse}`;
 }
 
 function totalsText(data: StudyData): string {
@@ -155,6 +180,8 @@ export class StudyView extends ItemView {
     private browsePosition = -1;
     // When the row was chosen, here or on another device, so that only a row chosen later replaces it.
     private browseTime = 0;
+    // Whether Browse shows all rows as a list, one line each, rather than one row in full.
+    private browseList = false;
     // When the answers were last read.
     private loadedAt = 0;
     private rowExamples: RowExamples | undefined;
@@ -166,6 +193,10 @@ export class StudyView extends ItemView {
     // the release never gets its click, and the press that makes the tab active starts a reload.
     private pointerDown = false;
     private renderOnRelease = false;
+    // Whether the first click of a double or triple click has shown another view, such as a line of the list shown in
+    // full: the clicks that follow would land on whatever is under the pointer there, such as Reset, so they are
+    // dropped, with the presses that would focus it.
+    private dropRepeatedClicks = false;
     // An editor saves the note while you type, so the note is read again only once the changes stop.
     private readonly noteChanged = debounce(() => this.serial(() => this.reload(false)), 500, true);
     private readonly settingsChanged = debounce(() => this.serial(() => this.reload(true)), 500, true);
@@ -264,6 +295,16 @@ export class StudyView extends ItemView {
         };
         this.registerDomEvent(doc, "pointerup", release);
         this.registerDomEvent(doc, "pointercancel", release);
+        const repeated = (event: MouseEvent): void => {
+            if (event.detail <= 1) {
+                this.dropRepeatedClicks = false;
+            } else if (this.dropRepeatedClicks) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+        };
+        this.registerDomEvent(this.contentEl, "mousedown", repeated, { capture: true });
+        this.registerDomEvent(this.contentEl, "click", repeated, { capture: true });
         this.serial(() => this.reload(true));
         await this.pending;
     }
@@ -323,8 +364,8 @@ export class StudyView extends ItemView {
                 noNote = true;
                 throw new Error("Choose the dictionary note to study, or create one and save senses to it from cards.");
             }
-            const languages = dictionaryLanguages(dictionary);
-            if (new Set(languages).size < 2) {
+            const languages = [...new Set(dictionaryLanguages(dictionary))];
+            if (languages.length < 2) {
                 throw new Error("The dictionary note needs entry columns of at least two languages.");
             }
             // The learner's own language, as on the cards.
@@ -341,7 +382,7 @@ export class StudyView extends ItemView {
                 await this.takeBrowseRow();
             }
             const rows = studyRows(dictionary);
-            this.data = { path, start: dictionary.start, rows, front, progress, unread };
+            this.data = { path, start: dictionary.start, rows, languages, front, progress, unread };
             this.problem = "";
             // The card on screen stays, with the row as the note now has it, unless the note or the study language
             // has changed, the row no longer gives the card, or the card has been answered since, as on another
@@ -404,6 +445,9 @@ export class StudyView extends ItemView {
 
     private render(): void {
         const root = this.contentEl;
+        // The list of Browse drawn again keeps its place; drawn anew, it opens at the row shown last, and what replaces
+        // it opens at the top.
+        const listTop = root.querySelector(".gf-study-list") ? root.scrollTop : undefined;
         root.replaceChildren();
         root.classList.add("gf-study");
         const bar = add(root, "div", "gf-study-bar");
@@ -413,10 +457,25 @@ export class StudyView extends ItemView {
             ["browse", "Browse"],
             ["flagged", "Flagged"],
         ] as const) {
-            addButton(modes, mode === this.mode ? "is-active" : "", label, () => {
+            addButton(modes, mode === this.mode ? "gf-study-mode is-active" : "gf-study-mode", label, () => {
                 this.mode = mode;
+                this.dropRepeatedClicks = true;
                 this.serial(() => this.reload(true));
             });
+        }
+        if (this.mode === "browse") {
+            const toggle = addIconButton(
+                modes,
+                this.browseList ? "gf-study-list-toggle is-active" : "gf-study-list-toggle",
+                this.browseList ? "Show one row in full" : "Show the rows as a list",
+                kListIcon,
+                () => {
+                    this.browseList = !this.browseList;
+                    this.dropRepeatedClicks = true;
+                    this.render();
+                },
+            );
+            toggle.setAttribute("aria-pressed", String(this.browseList));
         }
         const stats = add(bar, "div", "gf-muted gf-study-stats");
         const body = add(root, "div", "gf-study-body");
@@ -443,6 +502,16 @@ export class StudyView extends ItemView {
             this.renderBrowse(body, stats, this.data);
         } else {
             this.renderFlagged(body, stats, this.data);
+        }
+        const list = body.querySelector(".gf-study-list");
+        if (list) {
+            if (listTop !== undefined) {
+                root.scrollTop = listTop;
+            } else {
+                list.querySelector(".is-current")?.scrollIntoView({ block: "center" });
+            }
+        } else if (listTop !== undefined) {
+            root.scrollTop = 0;
         }
     }
 
@@ -509,6 +578,10 @@ export class StudyView extends ItemView {
             return;
         }
         const index = this.browseIndex(rows);
+        if (this.browseList) {
+            this.addList(body, data, index);
+            return;
+        }
         const row = rows[index]!;
         this.addRow(body, data, row);
         const studied = isStudied(row, data.front);
@@ -556,6 +629,38 @@ export class StudyView extends ItemView {
         this.addFooter(dock, data, row);
     }
 
+    // All rows as a list, one line each: the number with the flag of the row, its words in the order of the columns
+    // and the learned percents of its two cards. A click on a line shows the row in full.
+    private addList(parent: HTMLElement, data: StudyData, current: number): void {
+        const table = add(parent, "table", "gf-study-list");
+        const head = add(add(table, "thead", ""), "tr", "");
+        add(head, "th", "gf-study-list-number", "No.");
+        for (const language of data.languages) {
+            addLanguageLabel(add(head, "th", ""), language, "");
+        }
+        const front = languageName(data.front);
+        add(head, "th", "gf-study-list-learned", "%").title = `Learned, from ${front} / to ${front}`;
+        const body = add(table, "tbody", "");
+        data.rows.forEach((row, index) => {
+            const line = add(body, "tr", index === current ? "is-current" : "");
+            const number = add(line, "td", "gf-study-list-number", String(row.number));
+            if (data.progress.isFlagged(row.number)) {
+                addSvg(number, "0 0 24 24", "gf-study-list-flag", kFlagIcon);
+            }
+            for (const language of data.languages) {
+                const word = row.words.get(language);
+                const cell = add(line, "td", "");
+                // The language lets a long word break at a syllable, with a hyphen.
+                cell.lang = language;
+                if (word) {
+                    addLines(cell, word.entry);
+                }
+            }
+            add(line, "td", "gf-study-list-learned", learnedText(data, row));
+            line.addEventListener("click", () => this.showListedRow(row.number, index));
+        });
+    }
+
     // The flagged rows as Browse shows them, the latest flagged first; the number of a row shows it in Browse.
     private renderFlagged(body: HTMLElement, stats: HTMLElement, data: StudyData): void {
         // Of rows with the same number, the one that gives cards stands for the number, as in Learn.
@@ -578,22 +683,21 @@ export class StudyView extends ItemView {
     }
 
     // A row as Browse shows it: its number and flag, its words and, for a row that gives cards, the state of its two
-    // cards. In the list of Flagged the number shows the row in Browse, and the words have no example buttons, as the
-    // tab keeps the examples of one row.
-    private addRow(parent: HTMLElement, data: StudyData, row: StudyRow, inList = false): void {
-        const view = add(parent, "div", inList ? "gf-study-card gf-study-flagged" : "gf-study-card");
+    // cards. In Flagged the number shows the row in Browse, and the words have no example buttons, as the tab keeps
+    // the examples of one row.
+    private addRow(parent: HTMLElement, data: StudyData, row: StudyRow, inFlagged = false): void {
+        const view = add(parent, "div", inFlagged ? "gf-study-card gf-study-flagged" : "gf-study-card");
         const meta = add(view, "div", "gf-muted gf-study-meta");
-        if (inList) {
-            const number = addButton(meta, "gf-study-link", `No. ${row.number}`, () => {
-                this.mode = "browse";
-                this.showRow(row.number, data.rows.indexOf(row));
-            });
+        if (inFlagged) {
+            const number = addButton(meta, "gf-study-link", `No. ${row.number}`, () =>
+                this.showListedRow(row.number, data.rows.indexOf(row)),
+            );
             number.title = "Show the row in Browse";
         } else {
             add(meta, "span", "", `No. ${row.number}`);
         }
         this.addFlag(meta, data, row.number);
-        this.addWords(view, row, data.front, { examples: !inList });
+        this.addWords(view, row, data.front, { examples: !inFlagged });
         if (isStudied(row, data.front)) {
             const now = Date.now();
             const frontName = languageName(data.front);
@@ -919,11 +1023,19 @@ export class StudyView extends ItemView {
 
     private browse(offset: number): void {
         const rows = this.data?.rows;
-        if (this.mode !== "browse" || !rows || rows.length === 0) {
+        if (this.mode !== "browse" || this.browseList || !rows || rows.length === 0) {
             return;
         }
         const index = Math.min(rows.length - 1, Math.max(0, this.browseIndex(rows) + offset));
         this.showRow(rows[index]!.number, index);
+    }
+
+    // Shows a line of the list of Browse or of Flagged in full.
+    private showListedRow(number: number, position: number): void {
+        this.mode = "browse";
+        this.browseList = false;
+        this.dropRepeatedClicks = true;
+        this.showRow(number, position);
     }
 
     // Shows the row and saves it for the other devices.

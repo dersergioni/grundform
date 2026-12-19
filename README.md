@@ -27,7 +27,7 @@ The cards are written by the model, which can get a sense, an equivalent or a fo
 - Lookup from an input field, from the selection in a note, from the editor context menu and from an `obsidian://` link; with a shortcut, from any app on the iPhone and on the Mac.
 - German and French transcriptions, noun genders and German plurals checked against Wiktionary.
 - Saving a sense as a row of a dictionary note, and marks for the words and senses the note already holds.
-- A study tab: each row of the dictionary note as two cards, one in each direction, with spaced repetition and how well each card is learned, the rows to browse one by one, and flags for the rows to look at again.
+- A study tab: each row of the dictionary note as two cards, one in each direction, with spaced repetition and how well each card is learned, the rows to browse one by one or as a list, and flags for the rows to look at again.
 - A cache of earlier cards on each device.
 - Any OpenAI-compatible provider and model with structured outputs, that is, a strict JSON schema for the answer.
 
@@ -254,6 +254,8 @@ The pad under the row holds the controls:
 - **Reset** makes both cards of the row new again: their progress and a Known mark are gone, and the row comes back to Learn as a new word.
 
 Both marks apply to your current language, like the rest of the progress.
+
+The button with rows next to the modes shows all rows as a list instead, one line each: the number with the flag of a flagged row, the words without transcriptions in the order of the columns, and how well the two cards are learned, from your language and to it, such as "58 / 12", or new or known. The list opens at the row shown last, and clicking or tapping a line shows that row in full. The button switches between the list and the row.
 
 ### Flagged
 

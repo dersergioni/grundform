@@ -412,10 +412,11 @@
 
 .gf-study-modes {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.25em;
 }
 
-.gf-study .gf-study-modes .is-active {
+.gf-study .gf-study-mode.is-active {
     background-color: var(--interactive-accent);
     color: var(--text-on-accent);
 }
@@ -439,6 +440,92 @@
 
 .gf-study-flag.is-active .gf-icon path {
     fill: currentColor;
+}
+
+.gf-study .gf-icon-button.gf-study-list-toggle {
+    margin-left: 0.25em;
+}
+
+/* The list of Browse: the columns of the languages share the width, and a long word wraps within its column. */
+.gf-study-list {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+}
+
+.gf-study-list th,
+.gf-study-list td {
+    padding: 0.4em 0.4em 0.4em 0;
+    text-align: left;
+    vertical-align: baseline;
+    overflow-wrap: break-word;
+    hyphens: auto;
+}
+
+.gf-study-list th {
+    border-bottom: 2px solid var(--text-normal);
+    font-weight: normal;
+}
+
+/* In a narrow column the code of the language goes under the flag. */
+.gf-study-list .gf-label {
+    flex-wrap: wrap;
+    row-gap: 0.2em;
+}
+
+.gf-study-list td {
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.gf-study-list .gf-study-list-number {
+    width: 4.1em;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.gf-study-list .gf-study-list-learned {
+    width: 4.6em;
+    padding-right: 0;
+    color: var(--text-muted);
+    text-align: right;
+    white-space: nowrap;
+}
+
+.gf-study-list tbody tr {
+    cursor: pointer;
+}
+
+@media (hover: hover) {
+    .gf-study-list tbody tr:hover {
+        background-color: var(--background-modifier-hover);
+    }
+}
+
+/* The row that Browse showed last. */
+.gf-study-list tr.is-current .gf-study-list-number {
+    color: var(--text-accent);
+    font-weight: 600;
+}
+
+.gf-study-list-flag {
+    width: 0.9em;
+    height: 0.9em;
+    margin-left: 0.2em;
+    vertical-align: -0.1em;
+}
+
+.gf-study-list-flag path {
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+
+/* On a phone the list is smaller, and its end scrolls clear of the bar of tabs and search, as the end of Flagged
+   does. */
+.is-mobile .gf-study-list {
+    margin-bottom: calc(var(--view-bottom-spacing, 0px) + var(--size-4-6));
+    font-size: 0.85em;
 }
 
 .gf-study-flagged + .gf-study-flagged {
@@ -748,12 +835,13 @@
         padding-bottom: calc(var(--view-bottom-spacing, 0px) + var(--size-4-4));
     }
 
-    /* The notice about files not downloaded yet, the message of a day without cards, a footer outside the dock and
-       the rows of Flagged span both columns. */
+    /* The notice about files not downloaded yet, the message of a day without cards, a footer outside the dock, the
+       rows of Flagged and the list of Browse span both columns. */
     .is-mobile .gf-study-body > p,
     .is-mobile .gf-study-body > .gf-study-message,
     .is-mobile .gf-study-body > .gf-study-footer,
-    .is-mobile .gf-study-body > .gf-study-flagged {
+    .is-mobile .gf-study-body > .gf-study-flagged,
+    .is-mobile .gf-study-body > .gf-study-list {
         grid-column: 1 / -1;
     }
 
