@@ -804,6 +804,14 @@
     min-height: var(--touch-size-m);
 }
 
+/* Obsidian rounds the buttons and fields of a phone by the height of a touch target, which would make the large
+   buttons of Learn blobs. In the study tab a corner takes about a fifth of the height of a plain button, as on the
+   icons of Obsidian. */
+.is-mobile .gf-study button,
+.is-mobile .gf-study input {
+    border-radius: var(--radius-m);
+}
+
 /* Learn has buttons for quick taps: Show answer takes the room under the card, and the ratings share the same room as
    a square of two by two. A phone on its side keeps the plain buttons, which leave the links under them clear of the
    bar of tabs and search. */
@@ -828,6 +836,12 @@
 
     .is-mobile .gf-study .gf-grade {
         font-size: inherit;
+    }
+
+    /* The radius of a plain button would leave the corners of these large ones nearly square. */
+    .is-mobile .gf-study .gf-study-show,
+    .is-mobile .gf-study .gf-grade {
+        border-radius: 20px;
     }
 
     .is-mobile .gf-study .gf-grade-interval {
