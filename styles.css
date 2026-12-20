@@ -771,8 +771,8 @@
     position: sticky;
     bottom: 0;
     display: flex;
+    flex: 1 0 auto;
     flex-direction: column-reverse;
-    margin-top: auto;
     padding: 0.75em 0 calc(var(--view-bottom-spacing, 0px) + var(--size-4-6));
     background-color: var(--background-primary);
 }
@@ -802,6 +802,37 @@
 
 .is-mobile .gf-study-pad button {
     min-height: var(--touch-size-m);
+}
+
+/* Learn has buttons for quick taps: Show answer takes the room under the card, and the ratings share the same room as
+   a square of two by two. A phone on its side keeps the plain buttons, which leave the links under them clear of the
+   bar of tabs and search. */
+@media not all and (orientation: landscape) and (max-height: 500px) {
+    /* The links keep their line while there are none yet, so Show answer and the ratings get the same room. */
+    .is-mobile .gf-study-dock .gf-study-footer {
+        min-height: var(--touch-size-m);
+    }
+
+    /* Show answer and the square of ratings have a least height in the size of their labels, so that the two stay
+       equal at any text size. */
+    .is-mobile .gf-study .gf-study-show,
+    .is-mobile .gf-study-dock .gf-study-grades {
+        flex: 1 0 7.5em;
+        font-size: var(--font-ui-large);
+    }
+
+    .is-mobile .gf-study-dock .gf-study-grades {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+    }
+
+    .is-mobile .gf-study .gf-grade {
+        font-size: inherit;
+    }
+
+    .is-mobile .gf-study .gf-grade-interval {
+        font-size: var(--font-ui-medium);
+    }
 }
 
 .gf-study-message {
@@ -850,7 +881,6 @@
         top: 0;
         bottom: auto;
         flex-direction: column;
-        margin-top: 0;
         padding: 0;
     }
 

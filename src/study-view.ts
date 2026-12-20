@@ -55,6 +55,9 @@ const kBrowseSaveMs = 1000;
 const kFreshMs = 2000;
 // An answer given this long after the answer was shown takes the time of the rating, as the card has been put aside.
 const kStaleMs = 60_000;
+// The ratings take the place of Show answer, so a click on them this soon after the answer was shown is the second tap
+// of a double tap and is ignored.
+const kRatingPauseMs = 400;
 
 const kGrades: [rating: Grade, label: string][] = [
     [Rating.Again, "Again"],
@@ -173,6 +176,8 @@ export class StudyView extends ItemView {
     private card: StudyCard | undefined;
     private revealed = false;
     private shownAt = 0;
+    // When the answer was shown, for the pause of the ratings; shownAt moves when study resumes after a pause.
+    private revealedAt = 0;
     // The answers given in this tab, latest last, for Undo.
     private readonly given: Answer[] = [];
     // The row that Browse shows, by number and by position in the table, which tells rows with one number apart.
@@ -563,7 +568,11 @@ export class StudyView extends ItemView {
         }
         const outcomes = data.progress.preview(card, this.shownAt);
         for (const [rating, label] of kGrades) {
-            const button = addButton(grades, `gf-grade gf-grade-${label.toLowerCase()}`, "", () => this.answer(rating));
+            const button = addButton(grades, `gf-grade gf-grade-${label.toLowerCase()}`, "", () => {
+                if (Date.now() - this.revealedAt >= kRatingPauseMs) {
+                    this.answer(rating);
+                }
+            });
             add(button, "span", "gf-grade-label", label);
             add(button, "span", "gf-grade-interval", formatInterval(outcomes.get(rating)! - this.shownAt));
         }
@@ -869,6 +878,7 @@ export class StudyView extends ItemView {
         if (this.mode === "learn" && this.card && !this.revealed) {
             this.revealed = true;
             this.shownAt = Date.now();
+            this.revealedAt = this.shownAt;
             this.render();
         }
     }
